@@ -13,7 +13,7 @@ import chalk from 'chalk';
 import ora from 'ora';
 import 'dotenv/config';
 import { Translator, interpolateVariables } from './translator.js';
-import { getFileHash, loadCache, createCacheWriter, retargetRelativeLinks } from './utils.js';
+import { getFileHash, loadCache, createCacheWriter, retargetRelativeLinks, buildGlobIgnore } from './utils.js';
 import pLimit from 'p-limit';
 
 const cli = cac('vpi');
@@ -58,6 +58,8 @@ interface Config {
     glossary: string | null;
     concurrency?: number;
     strict?: boolean;
+    /** 用户声明的忽略路径（相对 source 目录），如构建期生成的产物 */
+    ignore?: string[];
     prompt?: {
         translate?: string;
         sync?: string;
@@ -98,6 +100,7 @@ async function getResolvedConfig(options: any): Promise<Config> {
         glossary: options.glossary || fileConfig.glossary || null,
         concurrency: options.concurrency ?? fileConfig.concurrency ?? 5,
         strict: options.strict ?? fileConfig.strict ?? false,
+        ignore: Array.isArray(fileConfig.ignore) ? fileConfig.ignore : [],
         prompt: fileConfig.prompt || undefined,
     };
 }
@@ -126,11 +129,7 @@ async function runGen(config: Config) {
 
     const spinner = ora(t.scanning).start();
     const files = await glob(`${config.source}/**/*.md`, {
-        ignore: [
-            ...config.targets.map(t => `${config.source}/${t}/**`),
-            '**/node_modules/**',
-            '**/.vitepress/**'
-        ],
+        ignore: buildGlobIgnore(config.source, config.targets, config.ignore),
     });
     spinner.succeed(chalk.cyan(t.found(files.length, config.targets.join(','), config.model)));
 
@@ -325,6 +324,7 @@ AI_BASE_URL=https://api.deepseek.com/v1
             concurrency: 5,
             strict: false,
             glossary: null,
+            ignore: [],
             prompt: {
                 translate: '',
                 sync: ''

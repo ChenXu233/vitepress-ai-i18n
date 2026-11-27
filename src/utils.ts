@@ -3,6 +3,45 @@ import fs from "fs-extra";
 import path from "path";
 
 export const getFileHash = (content: string) => crypto.MD5(content).toString();
+
+/**
+ * 构造扫描源文档时的 glob ignore 列表。
+ *
+ * 三个来源合并：
+ *
+ * 1. 目标语言目录本身——译产物就落在 `<source>/<target>/` 下，不能再当源翻；
+ * 2. 固定排除项（node_modules、.vitepress）；
+ * 3. 用户在 `vpi18n.config.json` 的 `ignore` 里声明的路径。
+ *
+ * 用户模式**相对 source 目录**书写（如 `reference/error-code/**`），这里补上
+ * source 前缀——与 target 的处理一致，用户不必知道 source 在磁盘上的位置。
+ * 模式里已经带 glob 元字符（`*` `?` `[]` `{}`）时按原样使用，否则补 `**`
+ * 表示「整个子树」。
+ *
+ * @param source  源目录（相对当前工作目录，如 `docs`）
+ * @param targets 目标语言目录名列表
+ * @param ignore  用户声明的忽略路径（相对 source）
+ */
+export function buildGlobIgnore(
+  source: string,
+  targets: string[],
+  ignore: string[] = []
+): string[] {
+  const base = [
+    ...targets.map((t) => `${source}/${t}/**`),
+    "**/node_modules/**",
+    "**/.vitepress/**",
+  ];
+  const user = ignore
+    .filter((p): p is string => typeof p === "string" && p.trim() !== "")
+    .map((p) => {
+      const clean = p.trim().replace(/^\.\//, "").replace(/\/+$/, "");
+      return /[*?[\]{}]/.test(clean)
+        ? `${source}/${clean}`
+        : `${source}/${clean}/**`;
+    });
+  return [...base, ...user];
+}
 export const loadCache = async (p: string) =>
   (await fs.pathExists(p)) ? fs.readJson(p) : {};
 export const saveCache = async (p: string, data: any) => fs.writeJson(p, data, { spaces: 2 });

@@ -121,6 +121,23 @@ export default defineConfig({
 | `--source` | `source` | 文档根目录 | `docs` |
 | `--target` | `target` | 目标语言 (逗号隔开) | `zh` |
 | `--glossary` | `glossary` | 术语表 JSON 文件路径 | `null` |
+| — | `ignore` | 扫描源文档时要跳过的路径（相对 `source`） | `[]` |
+
+### 跳过指定路径
+
+有些文档是**生成出来的**（构建步骤、代码生成器等），不该被翻译：它们要么按语言各自重建，要么根本不入库。
+用 `ignore` 声明即可：
+
+```json
+{
+  "source": "docs",
+  "target": "en",
+  "ignore": ["reference/error-code/**"]
+}
+```
+
+路径相对 `source`。只写目录名（`reference/error-code`）表示「整棵子树」；模式里已经带 glob
+元字符的按原样使用。目标语言目录（`<source>/<target>/`）、`node_modules` 与 `.vitepress` 始终排除。
 
 ### 自定义提示词
 

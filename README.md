@@ -114,6 +114,24 @@ export default defineConfig({
 | `--target` | `target` | Target languages (comma-separated) | `zh` |
 | `--model` | `AI_MODEL` | AI model to use | `gpt-4o-mini` |
 | `--glossary` | `glossary` | Path to glossary JSON file | `null` |
+| — | `ignore` | Paths to skip when scanning source documents (relative to `source`) | `[]` |
+
+### Skipping Paths
+
+Some documents are **generated** — by a build step, a code generator, or any other tool — and must not
+be translated: they are either rebuilt per language or not committed at all. Declare them in `ignore`:
+
+```json
+{
+  "source": "docs",
+  "target": "en",
+  "ignore": ["reference/error-code/**"]
+}
+```
+
+Paths are relative to `source`. A bare directory (`reference/error-code`) means "the whole subtree";
+a pattern that already contains glob metacharacters is used as-is. The target-language directories
+(`<source>/<target>/`), `node_modules` and `.vitepress` are always excluded.
 
 ### Custom Prompts
 
