@@ -14,6 +14,7 @@ import ora from 'ora';
 import 'dotenv/config';
 import { Translator, interpolateVariables } from './translator.js';
 import { getFileHash, loadCache, createCacheWriter, retargetRelativeLinks, buildGlobIgnore } from './utils.js';
+import { retargetAnchorFragments } from './anchors.js';
 import pLimit from 'p-limit';
 
 const cli = cac('vpi');
@@ -31,6 +32,16 @@ const t = {
     done: (f: string, l: string) => isZh ? `完成 [${l}]: ${f}` : `Completed [${l}]: ${f}`,
     fail: (f: string, l: string, e: string) => isZh ? `失败 [${l}]: ${f} (${e})` : `Failed [${l}]: ${f} (${e})`,
     linkFixed: (n: number) => isZh ? `  (重定向 ${n} 个跨根链接)` : `  (retargeted ${n} cross-root link(s))`,
+    anchorRemapped: (l: string, n: number) =>
+        isZh ? `  [${l}] 锚点已按目标语言标题重映射 ${n} 处` : `  [${l}] remapped ${n} anchor(s) to translated headings`,
+    anchorUnmatched: (l: string, n: number, samples: string) =>
+        isZh
+            ? `  ⚠️ [${l}] ${n} 个锚未匹配源标题，原样保留: ${samples}`
+            : `  ⚠️ [${l}] ${n} unmatched anchor(s) kept as-is: ${samples}`,
+    anchorMismatch: (n: number, files: string) =>
+        isZh
+            ? `  ⚠️ ${n} 个页面源/译文标题数目不一致（翻译结构漂移嫌疑），跳过锚重映射:\n${files}`
+            : `  ⚠️ ${n} page(s) with heading-count mismatch (possible translation drift), anchor remap skipped:\n${files}`,
     concurrencyInfo: (n: number) =>
         isZh ? `  并发: ${n} 个任务同时翻译` : `  Concurrency: ${n} parallel tasks`,
     errorSummary: (errors: { file: string; target: string; error: string }[]) =>
@@ -106,6 +117,32 @@ async function getResolvedConfig(options: any): Promise<Config> {
 }
 
 /**
+ * 锚点跨语言重映射（全树后处理，机制见 src/anchors.ts 模块注释）：把产物页
+ * 里的 `#锚` 片段按两侧标题位置对位改写为目标语言标题的 slug。未匹配的锚与
+ * 标题数目不一致的页面只警告，不阻断。
+ */
+async function remapAnchorsAfterGen(config: Config) {
+    for (const target of config.targets) {
+        const r = await retargetAnchorFragments(config.source, target);
+        if (r.remapped > 0) {
+            console.log(chalk.dim(t.anchorRemapped(target, r.remapped)));
+        }
+        if (r.unmatched.length > 0) {
+            const samples = r.unmatched.slice(0, 5)
+                .map(u => `${path.relative(config.source, u.file)}#${u.fragment}`)
+                .join(', ');
+            console.warn(chalk.yellow(t.anchorUnmatched(target, r.unmatched.length, samples)));
+        }
+        if (r.mismatched.length > 0) {
+            const files = r.mismatched.slice(0, 5)
+                .map(f => `    ${path.relative(config.source, f)}`)
+                .join('\n');
+            console.warn(chalk.yellow(t.anchorMismatch(r.mismatched.length, files)));
+        }
+    }
+}
+
+/**
  * Core Logic: Document Translation
  */
 async function runGen(config: Config) {
@@ -169,6 +206,8 @@ async function runGen(config: Config) {
     }
 
     if (tasks.length === 0) {
+        // 零任务 ≠ 零后处理：跨页锚随其它页标题改名而滞留，全树锚点遍照跑
+        await remapAnchorsAfterGen(config);
         return;
     }
 
@@ -227,6 +266,9 @@ async function runGen(config: Config) {
 
     // 等待所有缓存写入完成
     await cacheWriter.wait();
+
+    // 锚点跨语言重映射（全树后处理，与翻译缓存无关——机制见 src/anchors.ts）
+    await remapAnchorsAfterGen(config);
 
     // 严格模式下，检查是否有任务 rejected
     if (config.strict) {
