@@ -16,6 +16,7 @@
 * **⚡ Incremental Updates**: Uses a hash-based cache system to only translate new or modified files, saving you time and API tokens.
 * **📚 Glossary Support**: Lock professional terminology to ensure consistency across all languages.
 * **🌍 Multi-Target**: Support for translating into multiple languages simultaneously (e.g., `en,jp,fr`).
+* **⚓ Anchor Remapping**: After every run, a whole-tree pass rewrites `#fragment` links in translated pages to the target-language heading slugs (paired positionally with source headings). Idempotent across runs; unmatched anchors are reported, never guessed.
 * **🛠️ Tech-Friendly**: Automatically detects `.ts`, `.mts`, and `.js` configurations.
 
 ---
